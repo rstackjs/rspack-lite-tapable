@@ -31,12 +31,12 @@
     "dist"
   ],
   "devDependencies": {
-    "@rspack/core": "^2.3.4",
-    "@types/node": "^24.19.4",
-    "rstack": "^0.9.5",
+    "@rspack/core": "^2.3.7",
+    "@types/node": "^24.19.5",
+    "rstack": "^0.10.2",
     "typescript": "^7.0.2"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.29.0",
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
