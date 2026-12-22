@@ -98,10 +98,10 @@ type AllStageTaps<Tap> = {
   taps: Tap[];
 };
 
-let registrationVersion = 0;
+let hooksVersion = 0;
 
-export function getRegistrationVersion(): number {
-  return registrationVersion;
+export function getHooksVersion(): number {
+  return hooksVersion;
 }
 
 export class HookBase<
@@ -128,7 +128,7 @@ export class HookBase<
 
   intercept(interceptor: HookInterceptor<T, R, AdditionalOptions>) {
     this.interceptors.push(Object.assign({}, interceptor));
-    registrationVersion++;
+    hooksVersion++;
     if (interceptor.register) {
       for (let i = 0; i < this.taps.length; i++) {
         this.taps[i] = interceptor.register(this.taps[i]);
@@ -327,7 +327,7 @@ export class HookBase<
       break;
     }
     this.taps[i] = item;
-    registrationVersion++;
+    hooksVersion++;
   }
 
   /**
@@ -1133,7 +1133,7 @@ export class HookMap<H extends Hook> {
       }
     }
     this._map.set(key, newHook);
-    registrationVersion++;
+    hooksVersion++;
     return newHook;
   }
 

@@ -12,21 +12,21 @@ Lite weight tapable for Rspack.
 
 See [webpack/tapable](https://github.com/webpack/tapable) for usages.
 
-### Registration version
+### `getHooksVersion()`
 
-`getRegistrationVersion()` returns a number shared by all hooks in the same copy of this module. It changes when a hook adds a tap or interceptor, or when `HookMap.for()` creates an entry.
+`getHooksVersion()` returns a number shared by all hooks in the same copy of this module. It changes when a hook adds a tap or interceptor, or when `HookMap.for()` creates an entry.
 
 Each consumer can save the version before scanning hooks and compare it for equality on subsequent checks. Scan again if the version changes or the hook instances change.
 
 ```js
-import { getRegistrationVersion, SyncHook } from '@rspack/lite-tapable';
+import { getHooksVersion, SyncHook } from '@rspack/lite-tapable';
 
 const hooks = [new SyncHook([]), new SyncHook([])];
 let lastVersion;
 let activeHooks;
 
 function getActiveHooks() {
-  const version = getRegistrationVersion();
+  const version = getHooksVersion();
   if (version !== lastVersion) {
     activeHooks = hooks.filter((hook) => hook.isUsed());
     lastVersion = version;
