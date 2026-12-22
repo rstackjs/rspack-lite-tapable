@@ -18,6 +18,29 @@ See [webpack/tapable](https://github.com/webpack/tapable) for usages.
 
 Each consumer can save the version before scanning hooks and compare it for equality on subsequent checks. Scan again if the version changes or the hook instances change.
 
+```js
+import { getRegistrationVersion, SyncHook } from '@rspack/lite-tapable';
+
+const hooks = [new SyncHook([]), new SyncHook([])];
+let lastVersion;
+let activeHooks;
+
+function getActiveHooks() {
+  const version = getRegistrationVersion();
+  if (version !== lastVersion) {
+    activeHooks = hooks.filter((hook) => hook.isUsed());
+    lastVersion = version;
+  }
+  return activeHooks;
+}
+
+const initial = getActiveHooks(); // Scans both hooks and returns [].
+console.log(getActiveHooks() === initial); // true, reuses the cached array
+
+hooks[0].tap('MyPlugin', () => {});
+console.log(getActiveHooks().length); // 1, rescans after registration
+```
+
 Direct mutations of `taps`, `interceptors`, or the underlying map bypass the version. Consumers that rely on these mutations must invalidate their own caches.
 
 ## License
