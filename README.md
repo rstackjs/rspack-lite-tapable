@@ -12,6 +12,16 @@ Lite weight tapable for Rspack.
 
 See [webpack/tapable](https://github.com/webpack/tapable) for usages.
 
+### Caching hook usage
+
+Consumers that repeatedly check the same hooks can use `getRegistrationVersion()` and `canTrackUsage(hook)` to cache `isUsed()` results.
+
+- Keep a separate version snapshot for each consumer. Read the version before scanning the hooks. Scan again whenever the version changes or the hook instances change.
+- While the version is unchanged, recheck only the hooks and hook maps for which `canTrackUsage` returned `false` during the last scan.
+- Accessing or assigning `hook.taps` or `hook.interceptors` makes the hook require rechecking. A caller can keep a reference and modify the array later without changing the version.
+
+The version is local to each loaded copy of this module. Treat it as an opaque value and compare it for equality.
+
 ## License
 
 `@rspack/lite-tapable` is [MIT licensed](https://github.com/web-infra-dev/rspack/blob/main/LICENSE).
