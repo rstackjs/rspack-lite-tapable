@@ -12,15 +12,13 @@ Lite weight tapable for Rspack.
 
 See [webpack/tapable](https://github.com/webpack/tapable) for usages.
 
-### Caching hook usage
+### Registration version
 
-Consumers that repeatedly check the same hooks can use `getRegistrationVersion()` and `canTrackUsage(hook)` to cache `isUsed()` results.
+`getRegistrationVersion()` returns a number shared by all hooks in the same copy of this module. It changes when a hook adds a tap or interceptor, or when `HookMap.for()` creates an entry.
 
-- Keep a separate version snapshot for each consumer. Read the version before scanning the hooks. Scan again whenever the version changes or the hook instances change.
-- While the version is unchanged, recheck only the hooks and hook maps for which `canTrackUsage` returned `false` during the last scan.
-- Accessing or assigning `hook.taps` or `hook.interceptors` makes the hook require rechecking. A caller can keep a reference and modify the array later without changing the version.
+Each consumer can save the version before scanning hooks and compare it for equality on subsequent checks. Scan again if the version changes or the hook instances change.
 
-The version is local to each loaded copy of this module. Treat it as an opaque value and compare it for equality.
+Direct mutations of `taps`, `interceptors`, or the underlying map bypass the version. Consumers that rely on these mutations must invalidate their own caches.
 
 ## License
 

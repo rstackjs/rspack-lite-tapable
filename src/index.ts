@@ -99,50 +99,10 @@ type AllStageTaps<Tap> = {
 };
 
 let registrationVersion = 0;
-const exposedHooks = new WeakSet<object>();
 
-/**
- * A module-wide invalidation token for cached isUsed() results. Each consumer
- * keeps its own snapshot and rechecks hooks for which canTrackUsage returns false.
- */
 export function getRegistrationVersion(): number {
   return registrationVersion;
 }
-
-function expose(hook: object) {
-  // Even a read can give the caller a reference it mutates much later.
-  if (!exposedHooks.has(hook)) {
-    exposedHooks.add(hook);
-    registrationVersion++;
-  }
-}
-
-// Keep internal reads off the public accessors. Share the descriptors across
-// instances and preserve taps and interceptors as enumerable own properties.
-const tapsKey = Symbol('taps');
-const interceptorsKey = Symbol('interceptors');
-
-function arrayProperty(key: symbol): PropertyDescriptor {
-  return {
-    enumerable: true,
-    configurable: true,
-    get(this: Record<symbol, unknown>) {
-      expose(this);
-      return this[key];
-    },
-    set(this: Record<symbol, unknown>, value: unknown) {
-      expose(this);
-      this[key] = value;
-    },
-  };
-}
-
-const hookProperties = {
-  taps: arrayProperty(tapsKey),
-  interceptors: arrayProperty(interceptorsKey),
-  [tapsKey]: { writable: true },
-  [interceptorsKey]: { writable: true },
-};
 
 export class HookBase<
   T,
@@ -151,14 +111,9 @@ export class HookBase<
 > implements Hook<T, R, AdditionalOptions> {
   args: ArgumentNames<AsArray<T>>;
   name?: string;
-  declare taps: (FullTap & IfSet<AdditionalOptions>)[];
-  declare interceptors: HookInterceptor<T, R, AdditionalOptions>[];
-  /** @internal */
-  declare [tapsKey]: this['taps'];
-  /** @internal */
-  declare [interceptorsKey]: this['interceptors'];
-  declare _allStageTaps:
-    AllStageTaps<FullTap & IfSet<AdditionalOptions>> | undefined;
+  taps: (FullTap & IfSet<AdditionalOptions>)[];
+  interceptors: HookInterceptor<T, R, AdditionalOptions>[];
+  _allStageTaps: AllStageTaps<FullTap & IfSet<AdditionalOptions>> | undefined;
 
   constructor(
     args = [] as unknown as ArgumentNames<AsArray<T>>,
@@ -166,18 +121,17 @@ export class HookBase<
   ) {
     this.args = args;
     this.name = name;
-    Object.defineProperties(this, hookProperties);
-    this[tapsKey] = [];
-    this[interceptorsKey] = [];
+    this.taps = [];
+    this.interceptors = [];
     this._allStageTaps = undefined;
   }
 
   intercept(interceptor: HookInterceptor<T, R, AdditionalOptions>) {
-    this[interceptorsKey].push(Object.assign({}, interceptor));
+    this.interceptors.push(Object.assign({}, interceptor));
     registrationVersion++;
     if (interceptor.register) {
-      for (let i = 0; i < this[tapsKey].length; i++) {
-        this[tapsKey][i] = interceptor.register(this[tapsKey][i]);
+      for (let i = 0; i < this.taps.length; i++) {
+        this.taps[i] = interceptor.register(this.taps[i]);
       }
     }
   }
@@ -185,13 +139,13 @@ export class HookBase<
   _runRegisterInterceptors(
     options: FullTap & IfSet<AdditionalOptions>,
   ): FullTap & IfSet<AdditionalOptions> {
-    return this[interceptorsKey].reduce((options, interceptor) => {
+    return this.interceptors.reduce((options, interceptor) => {
       return interceptor.register?.(options) ?? options;
     }, options);
   }
 
   _runCallInterceptors(...args: any[]) {
-    for (const interceptor of this[interceptorsKey]) {
+    for (const interceptor of this.interceptors) {
       if (interceptor.call) {
         interceptor.call(...args);
       }
@@ -199,7 +153,7 @@ export class HookBase<
   }
 
   _runErrorInterceptors(e: Error) {
-    for (const interceptor of this[interceptorsKey]) {
+    for (const interceptor of this.interceptors) {
       if (interceptor.error) {
         interceptor.error(e);
       }
@@ -207,7 +161,7 @@ export class HookBase<
   }
 
   _runTapInterceptors(tap: FullTap & IfSet<AdditionalOptions>) {
-    for (const interceptor of this[interceptorsKey]) {
+    for (const interceptor of this.interceptors) {
       if (interceptor.tap) {
         interceptor.tap(tap);
       }
@@ -215,7 +169,7 @@ export class HookBase<
   }
 
   _runDoneInterceptors() {
-    for (const interceptor of this[interceptorsKey]) {
+    for (const interceptor of this.interceptors) {
       if (interceptor.done) {
         interceptor.done();
       }
@@ -223,7 +177,7 @@ export class HookBase<
   }
 
   _runResultInterceptors(r: R) {
-    for (const interceptor of this[interceptorsKey]) {
+    for (const interceptor of this.interceptors) {
       if (interceptor.result) {
         interceptor.result(r);
       }
@@ -255,7 +209,7 @@ export class HookBase<
   }
 
   isUsed() {
-    return this[tapsKey].length > 0 || this[interceptorsKey].length > 0;
+    return this.taps.length > 0 || this.interceptors.length > 0;
   }
 
   queryStageRange(
@@ -351,11 +305,11 @@ export class HookBase<
     if (typeof item.stage === 'number') {
       stage = item.stage;
     }
-    let i = this[tapsKey].length;
+    let i = this.taps.length;
     while (i > 0) {
       i--;
-      const x = this[tapsKey][i];
-      this[tapsKey][i + 1] = x;
+      const x = this.taps[i];
+      this.taps[i + 1] = x;
       const xStage = x.stage || 0;
       if (before) {
         if (before.has(x.name)) {
@@ -372,7 +326,7 @@ export class HookBase<
       i++;
       break;
     }
-    this[tapsKey][i] = item;
+    this.taps[i] = item;
     registrationVersion++;
   }
 
@@ -387,15 +341,15 @@ export class HookBase<
     const cached = this._allStageTaps;
     if (
       cached !== undefined &&
-      cached.source === this[tapsKey] &&
-      cached.length === this[tapsKey].length
+      cached.source === this.taps &&
+      cached.length === this.taps.length
     ) {
       return cached.taps;
     }
     const taps = this.queryStageRange(allStageRange).tapsInRange;
     this._allStageTaps = {
-      source: this[tapsKey],
-      length: this[tapsKey].length,
+      source: this.taps,
+      length: this.taps.length,
       taps,
     };
     return taps;
@@ -435,7 +389,7 @@ export class QueriedHook<T, R, AdditionalOptions = UnsetAdditionalOptions> {
   constructor(stageRange: StageRange, hook: HookBase<T, R, AdditionalOptions>) {
     const tapsInRange: typeof hook.taps = [];
     const [from, to] = stageRange;
-    for (const tap of hook[tapsKey]) {
+    for (const tap of hook.taps) {
       const stage = tap.stage ?? 0;
       if (from <= stage && stage < to) {
         tapsInRange.push(tap);
@@ -452,12 +406,12 @@ export class QueriedHook<T, R, AdditionalOptions = UnsetAdditionalOptions> {
     if (this.tapsInRange.length > 0) return true;
     if (
       this.stageRange[0] === minStage &&
-      this.hook[interceptorsKey].some((i) => i.call)
+      this.hook.interceptors.some((i) => i.call)
     )
       return true;
     if (
       this.stageRange[1] === maxStage &&
-      this.hook[interceptorsKey].some((i) => i.done)
+      this.hook.interceptors.some((i) => i.done)
     )
       return true;
     return false;
@@ -523,7 +477,7 @@ export class SyncHook<
   }
 
   call(...args: AsArray<T>): R {
-    if (this[interceptorsKey].length > 0) {
+    if (this.interceptors.length > 0) {
       return this.callStageRange(this.queryStageRange(allStageRange), ...args);
     }
     // What callStageRange does over all stages when nothing intercepts, without a
@@ -612,7 +566,7 @@ export class SyncBailHook<
   }
 
   call(...args: AsArray<T>): R {
-    if (this[interceptorsKey].length > 0) {
+    if (this.interceptors.length > 0) {
       return this.callStageRange(this.queryStageRange(allStageRange), ...args);
     }
     // What callStageRange does over all stages when nothing intercepts, without a
@@ -709,7 +663,7 @@ export class SyncWaterfallHook<
   }
 
   call(...args: AsArray<T>): R {
-    if (this[interceptorsKey].length > 0) {
+    if (this.interceptors.length > 0) {
       return this.callStageRange(this.queryStageRange(allStageRange), ...args);
     }
     // What callStageRange does over all stages when nothing intercepts, without a
@@ -1207,29 +1161,6 @@ export class HookMap<H extends Hook> {
   queryStageRange(stageRange: StageRange): QueriedHookMap<H> {
     return new QueriedHookMap(stageRange, this);
   }
-}
-
-function isTrackedHook(hook: unknown): boolean {
-  return (
-    hook instanceof HookBase &&
-    hook.isUsed === HookBase.prototype.isUsed &&
-    !exposedHooks.has(hook)
-  );
-}
-
-/**
- * Whether an unchanged registration version lets a consumer reuse isUsed()
- * for this same hook or map. Recheck after every version change. Other hook
- * implementations and hooks with externally accessible arrays need polling.
- */
-export function canTrackUsage(hook: unknown): boolean {
-  if (hook instanceof HookMap && hook.isUsed === HookMap.prototype.isUsed) {
-    for (const child of hook._map.values()) {
-      if (!isTrackedHook(child)) return false;
-    }
-    return true;
-  }
-  return isTrackedHook(hook);
 }
 
 export class QueriedHookMap<H extends Hook> {
